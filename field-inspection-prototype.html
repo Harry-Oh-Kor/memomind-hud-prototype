@@ -1,0 +1,417 @@
+<title>상권점검 워크플로</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@300;400;500;600&display=swap">
+<style>
+/* 레이아웃: 상단 단계 스텝 + 좌측 작업 패널 + 우측 안경 HUD. 단일 다크 */
+:root{
+  --void:#0b0d0c; --panel:#12171a; --panel2:#171d20; --field:#0f1413;
+  --ink:#e8ede9; --dim:#7d8c86; --line:#232b26;
+  --led:#5bff9b; --led-dim:#2f8f5a; --amber:#ffcf6b; --red:#ff7a6b;
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,sans-serif;
+  --mono:"IBM Plex Mono","IBM Plex Sans KR",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--void);color:var(--ink);font-family:var(--sans);font-weight:300;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:24px 44px;max-width:1000px;margin:0 auto}
+h1{font-size:1.35rem;font-weight:600;margin:0 0 4px}
+.sub{color:var(--dim);font-size:.82rem;margin:0 0 18px;line-height:1.6;max-width:62ch}
+
+/* 단계 스텝 */
+.steps{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.step{flex:1;min-width:130px;display:flex;gap:9px;align-items:center;padding:10px 12px;border-radius:10px;
+  background:var(--panel);border:1px solid var(--line);cursor:pointer;transition:border-color .15s,background .15s}
+.step[aria-current="true"]{background:var(--panel2);border-color:var(--led-dim)}
+.step .idx{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--led-dim);color:var(--dim);
+  font-family:var(--mono);font-size:.74rem;display:grid;place-items:center;flex:none}
+.step[aria-current="true"] .idx{border-color:var(--led);color:var(--led)}
+.step.done .idx{background:var(--led);border-color:var(--led);color:#07130c}
+.step .lab{font-size:.78rem;font-weight:400;line-height:1.3}
+.step[aria-current="true"] .lab{font-weight:500}
+.step:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+@media (max-width:640px){.cols{grid-template-columns:1fr}}
+
+/* 작업 패널 */
+.work{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-height:340px}
+.work .cap{font-family:var(--mono);font-size:.68rem;color:var(--led);letter-spacing:.08em;
+  text-transform:uppercase;opacity:.85;margin-bottom:4px}
+.work h2{font-size:1.05rem;font-weight:600;margin:0 0 12px}
+.work p{font-size:.82rem;color:var(--dim);line-height:1.6;margin:0 0 14px}
+
+/* 상권 리스트(계획) */
+.list{display:flex;flex-direction:column;gap:7px}
+.row{display:flex;gap:10px;align-items:center;padding:10px 12px;background:var(--field);
+  border:1px solid var(--line);border-radius:9px}
+.row .ord{font-family:var(--mono);font-size:.76rem;color:var(--led);width:18px}
+.row .nm{font-size:.82rem;font-weight:400;flex:1;min-width:0}
+.row .meta{font-family:var(--mono);font-size:.68rem;color:var(--dim)}
+.row .grade{font-family:var(--mono);font-size:.72rem;padding:2px 7px;border-radius:5px;
+  border:1px solid var(--line);color:var(--amber)}
+.hintline{font-size:.74rem;color:var(--led-dim);font-family:var(--mono);margin-top:12px}
+
+/* 업소 리스트 (번호 매칭) */
+.shoplist{display:flex;flex-direction:column;gap:6px}
+.shop{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:9px;
+  background:var(--field);border:1px solid var(--line);transition:border-color .18s,background .18s}
+.shop.near{border-color:var(--led);background:var(--panel2)}
+.shop.visited{opacity:.55}
+.shop .no{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--led);color:var(--led);
+  font-family:var(--mono);font-size:.72rem;display:grid;place-items:center;flex:none}
+.shop.visited .no{background:transparent;opacity:.6}
+.shop.near .no{background:var(--led);color:#07130c}
+.shop .body{flex:1;min-width:0}
+.shop .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.shop .nm{font-size:.82rem;font-weight:500}
+.shop .cat{font-family:var(--mono);font-size:.66rem;color:var(--dim)}
+.shop .detail{max-height:0;overflow:hidden;transition:max-height .25s ease;font-size:.74rem;color:var(--dim);line-height:1.6}
+.shop.near .detail{max-height:120px;margin-top:7px}
+.shop .detail .dl{display:flex;gap:6px;flex-wrap:wrap}
+.shop .detail .dl span{font-family:var(--mono);font-size:.66rem;color:var(--led-dim);
+  border:1px solid var(--line);border-radius:5px;padding:1px 7px}
+.shop .detail .nt{margin-top:5px;color:var(--ink);opacity:.8}
+
+/* 기록(버튼) */
+.rec-area{display:flex;flex-direction:column;gap:10px}
+.controls{display:flex;gap:10px}
+.btn{flex:1;font-family:var(--sans);font-size:.82rem;font-weight:400;color:var(--ink);
+  background:var(--field);border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:6px;transition:border-color .15s}
+.btn:hover{border-color:#3d4f45}
+.btn.active{border-color:var(--led);background:var(--panel2)}
+.btn .ic{font-size:1.3rem}
+.btn .k{font-size:.72rem;color:var(--dim)}
+.btn:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+.log{background:var(--field);border:1px solid var(--line);border-radius:9px;padding:12px;
+  font-family:var(--mono);font-size:.72rem;color:var(--dim);min-height:90px;display:flex;flex-direction:column;gap:5px}
+.log .item{color:var(--led);opacity:.85}
+.log .item.photo{color:var(--amber)}
+
+/* 보고서 */
+.report{background:var(--field);border:1px solid var(--line);border-radius:9px;padding:14px;font-size:.78rem;line-height:1.7}
+.report h3{font-size:.82rem;font-weight:600;margin:0 0 8px;color:var(--led)}
+.report .f{display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.report .f:last-child{border:0}
+.report .fk{color:var(--dim);width:92px;flex:none;font-family:var(--mono);font-size:.68rem}
+.report .fv{color:var(--ink)}
+
+/* 안경 HUD */
+.glass{position:sticky;top:12px}
+.scene{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+  background:radial-gradient(130% 100% at 50% 115%,#1c2329,#12171a 62%,#090c0e);display:grid;place-items:center}
+.bokeh{position:absolute;border-radius:50%;filter:blur(20px);opacity:.4;pointer-events:none}
+.b1{width:68px;height:68px;background:#c98a3a;left:10%;top:22%}
+.b2{width:44px;height:44px;background:#4a7fb5;right:16%;top:30%}
+.hud{position:relative;width:62%;filter:drop-shadow(0 0 5px rgba(91,255,155,.4)) drop-shadow(0 0 15px rgba(91,255,155,.15))}
+.hud svg{display:block;width:100%;height:auto}
+.hud::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(91,255,155,.07) 0 1px,transparent 1px 3px)}
+.lbl{font-family:var(--mono);font-size:18px;letter-spacing:1.2px;fill:var(--led);opacity:.6}
+.big{font-family:var(--sans);font-size:34px;font-weight:400;fill:var(--led)}
+.mid{font-family:var(--sans);font-size:24px;font-weight:300;fill:var(--led)}
+.num{font-family:var(--mono);font-size:19px;fill:var(--led);opacity:.72}
+.tiny{font-family:var(--mono);font-size:14px;fill:var(--led);opacity:.6}
+.st{stroke:var(--led);fill:none;stroke-width:2}
+.st-d{stroke:var(--led);fill:none;stroke-width:1.5;opacity:.35}
+.fl{fill:var(--led)}
+.poly{fill:rgba(91,255,155,.08);stroke:var(--led);stroke-width:2}
+@keyframes ping{0%{r:6;opacity:1}100%{r:20;opacity:0}}
+@keyframes blink{0%,88%,100%{opacity:1}94%{opacity:.2}}
+@keyframes mepulse{0%,100%{opacity:1}50%{opacity:.3}}
+.me-ping{animation:ping 1.8s ease-out infinite}
+.recdot{animation:blink 1.4s steps(1,end) infinite}
+.me-tri{animation:mepulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.gcap{position:absolute;left:0;right:0;bottom:9px;text-align:center;
+  font-family:var(--mono);font-size:.62rem;color:#6d7d76;letter-spacing:.04em}
+@media (prefers-reduced-motion:reduce){.me-ping,.recdot{animation:none}}
+.gnote{margin-top:12px;font-size:.78rem;color:var(--dim);line-height:1.6}
+.gnote b{color:var(--ink);font-weight:500}
+
+.foot{margin-top:24px;text-align:center;color:var(--dim);font-size:.76rem;line-height:1.7}
+.foot b{color:var(--led);font-weight:500}
+</style>
+
+<h1>상권점검 워크플로</h1>
+<p class="sub">계획 → 기록 → 정리. 선생님이 설계한 흐름을 그대로 돌려봅니다. 위 단계를 누르거나, 각 화면의 버튼을 직접 조작해 보세요. 오른쪽은 그때 안경에 뜨는 화면입니다.</p>
+
+<div class="steps" id="steps"></div>
+
+<div class="cols">
+  <div class="work" id="work"></div>
+  <div class="glass">
+    <div class="scene">
+      <div class="bokeh b1"></div><div class="bokeh b2"></div>
+      <div class="hud" id="hud"></div>
+      <div class="gcap" id="gcap"></div>
+    </div>
+    <p class="gnote" id="gnote"></p>
+  </div>
+</div>
+
+<p class="foot">폴리곤·주요업소 점·내 위치 세모까지 전부 <b>단색 벡터</b>라 640×350 HUD에 들어갑니다.<br>사진은 폰카가, 녹음은 안경 마이크가, 조합은 Claude API가 — 안경은 계획과 진행만 띄웁니다.</p>
+
+<script>
+const STEPS=["상권 등록·순서","현장 도착","점검·기록","보고서 정리"];
+
+// 점검 대상 상권 (계획 단계)
+const ZONES=[
+  {ord:1,nm:"연희동 A구역",meta:"3.2km · 14분",grade:"B+"},
+  {ord:2,nm:"북가좌 먹자골목",meta:"1.1km · 6분",grade:"A-"},
+  {ord:3,nm:"가재울 뉴타운 상가",meta:"2.4km · 11분",grade:"C+"},
+];
+
+const state={step:0, rec:false, photos:0, recSec:0, done:[false,false,false,false]};
+let recTimer=null;
+
+const steps=document.getElementById('steps'),work=document.getElementById('work'),
+      hud=document.getElementById('hud'),gcap=document.getElementById('gcap'),gnote=document.getElementById('gnote');
+
+STEPS.forEach((s,i)=>{
+  const el=document.createElement('div');el.className='step';el.setAttribute('role','button');el.tabIndex=0;
+  el.innerHTML=`<span class="idx">${i+1}</span><span class="lab">${s}</span>`;
+  el.onclick=()=>go(i);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go(i)}};
+  steps.appendChild(el);
+});
+
+const S=(c)=>`<svg viewBox="0 0 640 350" xmlns="http://www.w3.org/2000/svg">${c}</svg>`;
+
+// 주요 업소 좌표 (고정) + 상권 폴리곤
+const POLY="150,70 340,55 420,150 380,270 200,290 110,190";
+const SHOPS=[
+  {p:[230,120],nm:"코너 베이커리",cat:"베이커리",area:"33㎡",rent:"월 320만",flow:"유동 1위",note:"대기줄 상시, 회전 빠름"},
+  {p:[318,112],nm:"프랜차이즈 카페",cat:"카페",area:"66㎡",rent:"월 480만",flow:"유동 2위",note:"2층 좌석, 오후 피크"},
+  {p:[352,182],nm:"편의점",cat:"편의점",area:"26㎡",rent:"월 290만",flow:"유동 3위",note:"야간 매출 비중 높음"},
+  {p:[262,232],nm:"분식·포차",cat:"분식",area:"40㎡",rent:"월 260만",flow:"저녁 집중",note:"피크 18–21시, 좌석 회전"},
+  {p:[188,172],nm:"공실 점포",cat:"공실",area:"45㎡",rent:"월 300만 호가",flow:"—",note:"3개월 공실, 코너 입지"},
+];
+// 내가 걸어다니는 경로(웨이포인트) — 업소들을 차례로 스쳐 지나감
+const PATH=[[300,165],[250,140],[230,120],[285,115],[318,112],[340,150],[352,182],[300,210],[262,232],[215,200],[188,172]];
+
+// 상권 폴리곤 + 주요업소(방문시 속 빈 원) + 내 위치 세모(깜빡) + 상권 m/s 정보 상시
+function mapSvg(opts={}){
+  const me=opts.me||[300,165];
+  const visited=opts.visited||[];     // 방문한 업소 인덱스
+  const rec=opts.rec;
+  const ms=opts.ms!=null?opts.ms:1.3; // 이동 속도 m/s
+  const near=opts.near!=null?opts.near:-1;  // 지금 근접한 업소(강조)
+  return `
+    <polygon class="poly" points="${POLY}"/>
+    ${SHOPS.map((s,i)=>{
+      const v=visited.includes(i), hi=(i===near);
+      const rr=hi?13:11;
+      return `<circle cx="${s.p[0]}" cy="${s.p[1]}" r="${rr}" fill="${v?'none':(hi?'rgba(91,255,155,.22)':'rgba(91,255,155,.12)')}" stroke="var(--led)" stroke-width="${hi?2.5:1.8}"/>`
+        + `<text x="${s.p[0]}" y="${s.p[1]+5}" text-anchor="middle" font-family="var(--mono)" font-size="15" fill="var(--led)" ${v?'opacity="0.5"':''}>${i+1}</text>`;
+    }).join('')}
+    <polygon class="fl me-tri" points="${me[0]},${me[1]-11} ${me[0]-9},${me[1]+8} ${me[0]+9},${me[1]+8}"/>
+    <text class="tiny" x="34" y="312">상권 ${visited.length}/${SHOPS.length} 방문 · ${ms.toFixed(1)} m/s · 유동 B+ · 경쟁 0.72</text>
+    ${rec?`<circle class="fl recdot" cx="470" cy="56" r="7"/><text class="tiny" x="486" y="61">REC</text>`:''}
+  `;
+}
+// 가장 가까운 업소와 거리 (radius 지정: 방문=24px/10m, 상세펼침=60px)
+function nearShop(me,radius){
+  let best=-1,bd=1e9;
+  for(let i=0;i<SHOPS.length;i++){
+    const d=Math.hypot(me[0]-SHOPS[i].p[0], me[1]-SHOPS[i].p[1]);
+    if(d<bd){bd=d;best=i;}
+  }
+  return bd<=radius?best:-1;
+}
+
+function go(i){
+  clearInterval(walkTimer); walk.playing=false;  // 다른 단계로 가면 걷기 멈춤
+  state.step=i;
+  // 단계 UI
+  [...steps.children].forEach((el,j)=>{
+    el.setAttribute('aria-current',j===i);
+    el.classList.toggle('done',state.done[j]);
+  });
+  render();
+}
+
+function render(){
+  const i=state.step;
+  if(i===0) renderPlan();
+  else if(i===1) renderArrive();
+  else if(i===2) renderRecord();
+  else renderReport();
+}
+
+// 1. 상권 등록·순서
+function renderPlan(){
+  work.innerHTML=`
+    <div class="cap">단계 1 · 계획</div>
+    <h2>점검할 상권 등록 → 순서 자동 정리</h2>
+    <p>오늘 돌 상권을 넣으면 거리·등급을 불러오고, <b>최적 동선 순서</b>로 정렬합니다. 지금은 예시 3곳.</p>
+    <div class="list">
+      ${ZONES.map(z=>`<div class="row"><span class="ord">${z.ord}</span><span class="nm">${z.nm}</span><span class="meta">${z.meta}</span><span class="grade">${z.grade}</span></div>`).join('')}
+    </div>
+    <div class="hintline">↓ 순서 확정 — 첫 목적지: 연희동 A구역</div>
+  `;
+  hud.innerHTML=S(`<text class="lbl" x="34" y="42">오늘 점검 · 3개 상권</text>
+    <text class="big" x="34" y="100">1. 연희동 A구역</text>
+    <text class="mid" x="34" y="150" style="opacity:.75">다음: 북가좌 먹자골목</text>
+    <text class="num" x="34" y="205">총 이동 6.7km · 예상 2시간</text>
+    <text class="tiny" x="34" y="300" style="opacity:.5">출발 준비 완료 · 고개 끄덕 → 시작</text>`);
+  gcap.textContent="출근길 · 계획 브리핑";
+  gnote.innerHTML="등록한 상권이 <b>거리순·등급순으로 자동 정렬</b>됩니다. 동선 최적화는 폰이 풀고, 안경엔 다음 한 곳만.";
+  state.done[0]=true;
+}
+
+// 2. 현장 도착 — 걷기 시뮬레이션 (내 위치 깜빡/이동, 10m 접근 시 방문완료)
+let walkTimer=null;
+const walk={seg:0,t:0,visited:[],me:PATH[0].slice(),playing:false};
+function renderArrive(){
+  work.innerHTML=`
+    <div class="cap">단계 2 · 도착</div>
+    <h2>연희동 A구역 — 업소 ①~⑤</h2>
+    <p>왼쪽 리스트 번호가 <b>오른쪽 지도 번호</b>와 같습니다. 둘러보기를 누르면 세모가 이동하고, <b>가까워진 업소의 상세가 펼쳐지며</b> 10m 안에 들면 방문 완료됩니다.</p>
+    <div class="controls" style="margin-bottom:12px">
+      <button class="btn" id="walkBtn"><span class="ic">▶</span><span>상권 둘러보기</span><span class="k" id="walkK">정지</span></button>
+      <button class="btn" id="resetBtn"><span class="ic">↺</span><span>처음으로</span><span class="k">리셋</span></button>
+    </div>
+    <div class="shoplist" id="shoplist"></div>
+  `;
+  document.getElementById('walkBtn').onclick=toggleWalk;
+  document.getElementById('resetBtn').onclick=resetWalk;
+  drawShopList(-1);
+  drawArriveHud(-1);
+  gcap.textContent="구역 진입 · 상권 지도";
+  gnote.innerHTML="지도 <b>①~⑤ 번호 원</b>이 왼쪽 리스트와 매칭. 가까워지면 그 업소 상세가 열리고, 방문하면 번호 원 속이 빕니다. 하단엔 상권 m/s·등급 상시 표시.";
+  state.done[1]=true;
+}
+function drawShopList(near){
+  const el=document.getElementById('shoplist');if(!el)return;
+  el.innerHTML=SHOPS.map((s,i)=>{
+    const v=walk.visited.includes(i),nr=(i===near);
+    return `<div class="shop${nr?' near':''}${v?' visited':''}">
+      <div class="no">${i+1}</div>
+      <div class="body">
+        <div class="top"><span class="nm">${s.nm}</span><span class="cat">${v?'✓ 방문':s.cat}</span></div>
+        <div class="detail">
+          <div class="dl"><span>${s.area}</span><span>${s.rent}</span><span>${s.flow}</span></div>
+          <div class="nt">${s.note}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function drawArriveHud(near){
+  hud.innerHTML=S(`<text class="lbl" x="34" y="34">연희동 A구역 · 점검 중</text>${mapSvg({me:walk.me,visited:walk.visited,near:near,ms:walk.playing?1.3:0})}`);
+}
+function toggleWalk(){
+  walk.playing=!walk.playing;
+  const b=document.getElementById('walkBtn');b.classList.toggle('active',walk.playing);
+  document.getElementById('walkK').textContent=walk.playing?'이동중':'정지';
+  if(walk.playing){
+    walkTimer=setInterval(stepWalk,45);
+  }else clearInterval(walkTimer);
+}
+function stepWalk(){
+  if(walk.seg>=PATH.length-1){ // 경로 끝
+    walk.playing=false;clearInterval(walkTimer);
+    const bk=document.getElementById('walkBtn');if(bk){bk.classList.remove('active');document.getElementById('walkK').textContent='완료';}
+    drawShopList(-1);drawArriveHud(-1);
+    return;
+  }
+  const a=PATH[walk.seg],b=PATH[walk.seg+1];
+  walk.t+=0.06;
+  if(walk.t>=1){walk.t=0;walk.seg++;}
+  walk.me=[a[0]+(b[0]-a[0])*walk.t, a[1]+(b[1]-a[1])*walk.t];
+  const near=nearShop(walk.me,60);   // 상세 펼침 범위
+  const hit=nearShop(walk.me,24);    // 10m 방문 판정
+  if(hit>=0 && !walk.visited.includes(hit)) walk.visited.push(hit);
+  drawShopList(near);
+  drawArriveHud(near);
+}
+function resetWalk(){
+  clearInterval(walkTimer);
+  walk.seg=0;walk.t=0;walk.visited=[];walk.me=PATH[0].slice();walk.playing=false;
+  renderArrive();
+}
+
+// 3. 점검·기록
+function renderRecord(){
+  work.innerHTML=`
+    <div class="cap">단계 3 · 기록</div>
+    <h2>돌아다니며 녹음 + 사진</h2>
+    <p>보고 느낀 걸 말로 녹음하고, 폰카로 사진을 찍으면 <b>지금 이 상권에 자동 태깅</b>됩니다. 손은 현장에.</p>
+    <div class="rec-area">
+      <div class="controls">
+        <button class="btn" id="recBtn"><span class="ic">●</span><span>녹음</span><span class="k" id="recK">대기</span></button>
+        <button class="btn" id="photoBtn"><span class="ic">▣</span><span>사진</span><span class="k" id="photoK">0장</span></button>
+      </div>
+      <div class="log" id="log"><span style="opacity:.5">버튼을 눌러 기록을 남겨보세요 — 연희동 A구역에 저장됩니다</span></div>
+    </div>
+  `;
+  document.getElementById('recBtn').onclick=toggleRec;
+  document.getElementById('photoBtn').onclick=takePhoto;
+  drawRecordHud();
+  gcap.textContent="점검 중 · 기록 상태";
+  gnote.innerHTML="녹음·촬영 상태만 안경에 표시. 사진은 <b>폰카</b>(화질 우위), 음성은 <b>안경 마이크</b>. 전부 이 상권에 묶여 저장됩니다.";
+  state.done[2]=true;
+}
+function drawRecordHud(){
+  hud.innerHTML=S(`<text class="lbl" x="34" y="34">연희동 A구역 · 점검 중</text>${mapSvg({me:[260,210],rec:state.rec})}
+    <text class="mid" x="34" y="320">${state.rec?'🎙 녹음 '+fmt(state.recSec):'대기'} · 📷 ${state.photos}장</text>`.replace('🎙','●').replace('📷','▣'));
+}
+function fmt(s){return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function toggleRec(){
+  state.rec=!state.rec;
+  const b=document.getElementById('recBtn');
+  b.classList.toggle('active',state.rec);
+  document.getElementById('recK').textContent=state.rec?'녹음중':'정지';
+  const log=document.getElementById('log');
+  if(state.rec){
+    if(log.querySelector('span[style]'))log.innerHTML='';
+    const it=document.createElement('span');it.className='item';it.textContent=`● 녹음 시작 — "코너 베이커리 대기줄 길고..."`;log.appendChild(it);
+    recTimer=setInterval(()=>{state.recSec++;document.getElementById('recK').textContent=fmt(state.recSec);drawRecordHud()},1000);
+  }else{
+    clearInterval(recTimer);
+    const it=document.createElement('span');it.className='item';it.textContent=`■ 녹음 저장 ${fmt(state.recSec)} — 연희동 A구역`;log.appendChild(it);
+  }
+  drawRecordHud();
+}
+function takePhoto(){
+  state.photos++;
+  document.getElementById('photoK').textContent=state.photos+'장';
+  const log=document.getElementById('log');
+  if(log.querySelector('span[style]'))log.innerHTML='';
+  const names=["코너 베이커리 전경","공실 점포 간판","주차 동선","경쟁점 진열"];
+  const it=document.createElement('span');it.className='item photo';
+  it.textContent=`▣ 사진 저장 — ${names[(state.photos-1)%names.length]}`;log.appendChild(it);
+  drawRecordHud();
+}
+
+// 4. 보고서 정리
+function renderReport(){
+  const dur=state.recSec>0?fmt(state.recSec):"3:42";
+  const ph=state.photos>0?state.photos:4;
+  work.innerHTML=`
+    <div class="cap">단계 4 · 정리</div>
+    <h2>녹음 + 사진 → 팀 양식 보고서</h2>
+    <p>점검 완료를 누르면 녹음(${dur})과 사진 ${ph}장을 <b>Claude API가 우리 팀 실사 양식</b>으로 조합합니다. 퇴근길 구술이 내일 초안.</p>
+    <div class="report">
+      <h3>연희동 A구역 실사보고서 (자동 초안)</h3>
+      <div class="f"><span class="fk">점검일시</span><span class="fv">2026-11-20 10:15</span></div>
+      <div class="f"><span class="fk">종합등급</span><span class="fv">B+ → B0 하향 권고</span></div>
+      <div class="f"><span class="fk">핵심 관찰</span><span class="fv">코너 베이커리 유동 양호, 공실 1곳 발생</span></div>
+      <div class="f"><span class="fk">첨부</span><span class="fv">음성 ${dur} · 사진 ${ph}장</span></div>
+      <div class="f"><span class="fk">후속</span><span class="fv">야간 20시 조명 재확인 · 임대료 갱신 체크</span></div>
+    </div>
+  `;
+  hud.innerHTML=S(`<text class="lbl" x="34" y="42">점검 완료 · 3개 상권</text>
+    <text class="big" x="34" y="104">보고서 3건 생성</text>
+    <text class="mid" x="34" y="156" style="opacity:.8">음성 11분 · 사진 ${ph+8}장 조합</text>
+    <text class="num" x="34" y="212">To-do 6건 · 등급 하향 1건</text>
+    <text class="tiny" x="34" y="300" style="opacity:.5">PC에서 검토·전송 대기</text>`);
+  gcap.textContent="사무실 복귀 · 정리 완료";
+  gnote.innerHTML="하루치 녹음·사진이 <b>상권별 보고서 초안</b>으로. 선생님은 PC에서 검토·수정만. 기록하느라 쓰던 시간이 통째로 사라집니다.";
+  state.done[3]=true;
+}
+
+go(0);
+</script>
